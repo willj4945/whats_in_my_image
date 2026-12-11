@@ -35,12 +35,17 @@ jobs:
 
   test:
     name: Test (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         # 3.9 is the floor because RHEL 8/9 analyst workstations ship it.
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          # setup-python has no 3.9 build for Ubuntu 26.04 (ubuntu-latest since November 2026), so 3.9 stays on
+          # 24.04. Revisit when that runner image is retired.
+          - python: "3.9"
+            os: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
