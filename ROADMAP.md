@@ -7,7 +7,7 @@ This is a living plan. Items link to issues where one exists. Tick items off in 
 open an issue before starting anything larger than a day's work. The order within each milestone is the suggested
 order of work.
 
-Last reviewed: 2026-10-30.
+Last reviewed: 2026-12-19.
 
 ## Principles
 
@@ -48,7 +48,7 @@ Small, mostly administrative items that make the project approachable. No releas
 - [ ] `CODEOWNERS`.
 - [ ] Give a second maintainer the `triage` or `write` role, so reviews count toward the required approval instead of
       admins bypassing it. This also fixes the Scorecard Code-Review check.
-- [ ] Label approachable issues `good first issue` ([#17](https://github.com/willj4945/whats_in_my_image/issues/17) and [#18](https://github.com/willj4945/whats_in_my_image/issues/18) are good candidates).
+- [ ] Label approachable issues `good first issue` (the deb step of [#41](https://github.com/willj4945/whats_in_my_image/issues/41) is a candidate).
 - [x] Expand `SECURITY.md`: scope, what counts as a vulnerability in a tool that reads untrusted images, and the
       disclosure timeline.
 
@@ -72,7 +72,10 @@ Fix the attribution bugs, add a pipeline gate, and make `pipx install whats-in-m
 
 **Distribution**
 
-- [ ] Publish to PyPI from the release workflow with trusted publishing and attestations. Reserve the `wimi` name too.
+- [x] Publish to PyPI from the release workflow with trusted publishing and attestations
+      ([whats-in-my-image](https://pypi.org/project/whats-in-my-image/), first published with v0.4.0).
+- [ ] Reserve the `wimi` name on PyPI, for example with a package that only installs `whats-in-my-image`. A pending
+      publisher doesn't reserve a name; only a first upload does.
 - [x] `pyproject.toml`: project URLs (docs, source, issues, changelog), classifiers and keywords.
 - [x] Update the install docs and README for PyPI and `pipx`.
 - [x] [#7](https://github.com/willj4945/whats_in_my_image/pull/7) Docker Compose example for Docker Desktop on Windows and macOS
