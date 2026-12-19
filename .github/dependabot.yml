@@ -10,8 +10,13 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+  # The package itself (pyproject.toml). The other requirement files have their own entries below; without the
+  # exclusion this one also reads them under requires-python >=3.9 and fails on pins that need a newer Python.
   - package-ecosystem: pip
     directory: /
+    exclude-paths:
+      - "docs/**"
+      - ".github/**"
     schedule:
       interval: weekly
     commit-message:
