@@ -21,7 +21,7 @@ Last reviewed: 2026-10-30.
 
 ## Shipped
 
-- **v0.4.0** (2026-10-30): `pipx install whats-in-my-image`, the `--fail-on` pipeline gate with documented exit codes,
+- **v0.4.0** (2026-12-19): `pipx install whats-in-my-image`, the `--fail-on` pipeline gate with documented exit codes,
   vulnerability attribution from the scanner's package URL and layer ([#11](https://github.com/willj4945/whats_in_my_image/issues/11)),
   distroless file lists ([#15](https://github.com/willj4945/whats_in_my_image/issues/15)), and a container base that
   fixes a critical vulnerability.

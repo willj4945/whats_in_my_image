@@ -5,16 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-10-30
+## [0.4.0] - 2026-12-19
 
 Installs with `pipx install whats-in-my-image`, adds a `--fail-on` gate for pipelines, attributes vulnerabilities from
 more of the scanner's evidence, and rebuilds the container image on a base that fixes a critical vulnerability.
 
 ### Security
 
-- The container image is built on Red Hat UBI 9 Python 3.12 minimal `9.8-1793277766` (2026-10-29). It fixes
-  CVE-2026-114406 in `ca-certificates` (critical) and CVE-2026-77214 in `expat` (high). The v0.3.1 image has them; this
-  one has no fixable critical or high vulnerabilities.
+- The container image is built on Red Hat UBI 9.9 Python 3.12 minimal `9.9-1797545994` (2026-12-17). It fixes the
+  fixable critical and high vulnerabilities in the v0.3.1 image's base, among them CVE-2026-114406 in `ca-certificates`
+  (critical) and CVE-2026-77214 in `expat` (high); this one has no fixable critical or high vulnerabilities.
   ([#45](https://github.com/willj4945/whats_in_my_image/issues/45))
 
 ### Added
