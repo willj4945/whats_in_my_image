@@ -14,6 +14,12 @@ Supplier information comes from the image
 :   Supplier details are read from the image's own package metadata. A package signature tells you which key signed
     it; checking that key against your trust policy happens outside this tool.
 
+Changed package files
+:   Files are compared with the checksums their package manager recorded only for Debian/Ubuntu packages (dpkg's MD5
+    sums, distroless included). Conffiles under `/etc` and `os-release` are expected to change and are not compared,
+    and files a slim image deleted are not reported. RPM and Alpine packages are checked only by layer: a program file
+    rewritten by a later layer is flagged, a change in the installing layer or to a non-executable file is not.
+
 Ecosystems not yet itemized
 :   Rust, .NET and Ruby dependencies are not yet itemized. Their binaries still appear as program files.
 

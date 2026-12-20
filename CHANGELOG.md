@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Files from Debian and Ubuntu packages (distroless included) are compared with the MD5 checksums dpkg recorded when it
+  installed them. A package whose files differ gets a medium flag naming each file and the layer that changed it. This
+  catches changes made in the same layer that installed the package and changes to configs, scripts and libraries that
+  aren't executables, which the existing "replaced after installation" check, by layer and for programs only, misses.
+  Conffiles, `os-release` and deleted files are not flagged. Scans take a few per cent longer, since every file is now
+  hashed with MD5 as well as SHA-256. ([#41](https://github.com/willj4945/whats_in_my_image/issues/41))
+
 ## [0.4.0] - 2026-12-19
 
 Installs with `pipx install whats-in-my-image`, adds a `--fail-on` gate for pipelines, attributes vulnerabilities from

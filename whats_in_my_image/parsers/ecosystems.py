@@ -31,7 +31,9 @@ def parse_dpkg_status(data: bytes) -> list[dict]:
         key = None
         for line in para.splitlines():
             if line[:1] in (" ", "\t") and key:
-                continue  # continuation (long description / conffiles)
+                if key == "Conffiles" and line.strip():  # " /etc/foo <md5>" per line; the rest is description text
+                    fields[key] += "\n" + line.strip()
+                continue
             k, sep, v = line.partition(":")
             if sep:
                 key = k.strip()
@@ -51,12 +53,34 @@ def parse_dpkg_list(data: bytes) -> list[str]:
 
 def parse_dpkg_md5sums(data: bytes) -> list[str]:
     """Paths from a dpkg md5sums file (``<md5>  <path relative to />``), as distroless ships in status.d/."""
-    paths = []
+    return [path for path, _ in parse_dpkg_md5sums_digests(data)]
+
+
+def parse_dpkg_md5sums_digests(data: bytes) -> list[tuple[str, str]]:
+    """``(path, md5)`` pairs from a dpkg md5sums file (``var/lib/dpkg/info/<pkg>.md5sums`` or distroless
+    ``status.d/<pkg>.md5sums``). dpkg leaves conffiles out of these files; their checksums are in the status file."""
+    out = []
     for line in data.decode("utf-8", "replace").splitlines():
         parts = line.strip().split(None, 1)
         if len(parts) == 2:
-            paths.append(parts[1])
-    return paths
+            out.append((parts[1], parts[0].lower()))
+    return out
+
+
+def parse_dpkg_conffiles(field: str) -> set[str]:
+    """Paths (without the leading slash) from a status file's ``Conffiles`` field."""
+    return {line.split()[0].lstrip("/") for line in field.splitlines() if line.split()}
+
+
+def parse_dpkg_diversions(data: bytes) -> dict[str, tuple[str, str]]:
+    """``var/lib/dpkg/diversions``: three lines per diversion (path, where it was moved to, the package that diverted
+    it, or ``:`` for a local one). Returns ``{path: (moved_to, package)}``, paths without the leading slash."""
+    lines = data.decode("utf-8", "replace").splitlines()
+    return {
+        lines[i].lstrip("/"): (lines[i + 1].lstrip("/"), lines[i + 2].strip())
+        for i in range(0, len(lines) - 2, 3)
+        if lines[i].strip() and lines[i + 1].strip()
+    }
 
 
 # --------------------------------------------------------------------------- apk

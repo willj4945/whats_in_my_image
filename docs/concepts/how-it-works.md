@@ -25,6 +25,7 @@ flowchart LR
 | Which repository did it come from?     | dnf/microdnf history database (`ubi-9-baseos-rpms`, `epel`, `@commandline` ...)                                                           | Exact, when the history file is present                      |
 | What about pip/npm/Maven/Go libraries? | Their own metadata (`dist-info`, `package.json`, `pom.properties`, Go build info)                                                         | Exact                                                        |
 | What about loose binaries?             | Every executable is checked against all package file lists; anything unowned is flagged with its SHA-256 and the build step that added it | Exact as far as the build step                               |
+| Were vendor files changed afterwards?  | Debian/Ubuntu package files are compared with the MD5 checksums dpkg recorded at installation; a mismatch is flagged with its layer       | Exact for a mismatch (a match is not presented as proof)     |
 | Who introduced each CVE?               | Each finding from your scanner (Trivy, Grype, or Harbor's built-in scan) is matched to the traced component                               | Exact when matched (shown per finding)                       |
 
 ## Layer by layer, not just the final image
