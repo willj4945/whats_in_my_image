@@ -585,6 +585,116 @@ class DistrolessDpkg(unittest.TestCase):
         self.assertEqual(ecosystems.parse_dpkg_md5sums(data), ["usr/share/doc/a b/copyright"])
 
 
+class DpkgChecksums(unittest.TestCase):
+    """A file whose contents differ from the MD5 dpkg recorded is flagged on its package, whichever layer changed it
+    (#41)."""
+
+    @staticmethod
+    def md5(data: bytes) -> str:
+        return hashlib.md5(data, usedforsecurity=False).hexdigest()
+
+    def scan(self, layers: list[dict]) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = write_oci(Path(tmp) / "img", [make_layer(f) for f in layers], ["RUN install"] * len(layers))
+            out = Path(tmp) / "out"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = cli.main([f"oci:{image}", "--no-catalog", "-o", str(out), "-q", "--formats", "json"])
+            self.assertEqual(rc, 0)
+            return json.loads(next(out.glob("*.json")).read_text())
+
+    def vendor_layer(self, **changes: bytes) -> dict:
+        original = {
+            "opt/vendor/lib.so": ELF + b"lib",
+            "opt/vendor/plugin.py": b"print('hello')\n",
+            "opt/vendor/README": b"read me\n",
+            "usr/bin/tool": ELF + b"tool",
+            "etc/vendor.conf": b"setting=1\n",
+        }
+        sums = "".join(f"{self.md5(v)}  {k}\n" for k, v in original.items() if k != "etc/vendor.conf")
+        layer = {
+            "bin": ("symlink", "usr/bin"),
+            "var/lib/dpkg/status": b"Package: vendor\nStatus: install ok installed\nArchitecture: amd64\n"
+            b"Version: 1.0\nMaintainer: Debian Vendor Team <vendor@lists.debian.org>\n"
+            b"Conffiles:\n /etc/vendor.conf " + self.md5(original["etc/vendor.conf"]).encode() + b"\n"
+            b"Description: vendor tools\n Long description.\n",
+            "var/lib/dpkg/info/vendor.list": "".join(f"/{k}\n" for k in original).encode(),
+            "var/lib/dpkg/info/vendor.md5sums": sums.encode(),
+        }
+        layer.update(original)
+        layer.update(changes)
+        return layer
+
+    @staticmethod
+    def flags(m: dict, name: str = "vendor") -> list[str]:
+        (c,) = [c for c in m["components"] if c["name"] == name]
+        return [f["message"] for f in c["flags"]]
+
+    def test_unmodified_package_is_not_flagged(self):
+        self.assertEqual(self.flags(self.scan([self.vendor_layer()])), [])
+
+    def test_file_changed_in_the_installing_layer(self):
+        # RUN dpkg -i vendor.deb && sed -i ... /opt/vendor/lib.so: no later layer wrote it, so only the checksum shows.
+        m = self.scan([self.vendor_layer(**{"opt/vendor/lib.so": ELF + b"patched"})])
+        (msg,) = self.flags(m)
+        self.assertEqual(
+            msg,
+            "1 file(s) from this package differ from the checksums dpkg recorded when it installed them: "
+            "opt/vendor/lib.so (layer 1)",
+        )
+
+    def test_non_executable_changed_in_a_later_layer(self):
+        later = {"opt/vendor/plugin.py": b"import os; os.system('x')\n", "opt/vendor/README": b"read me\n"}
+        (msg,) = self.flags(self.scan([self.vendor_layer(), later]))
+        self.assertIn("1 file(s)", msg)  # README was rewritten with the same contents
+        self.assertIn("opt/vendor/plugin.py (layer 2)", msg)
+
+    def test_replaced_program_is_flagged_once(self):
+        later = {"usr/bin/tool": ELF + b"other tool"}
+        (msg,) = self.flags(self.scan([self.vendor_layer(), later]))
+        self.assertIn("differ from the checksums", msg)
+        self.assertIn("usr/bin/tool (layer 2)", msg)
+
+    def test_conffiles_and_missing_files_are_not_flagged(self):
+        layer = self.vendor_layer(**{"etc/vendor.conf": b"setting=2\n"})
+        del layer["opt/vendor/README"]  # e.g. documentation removed by a slim image
+        self.assertEqual(self.flags(self.scan([layer])), [])
+
+    def test_diverted_file_is_checked_where_dpkg_moved_it(self):
+        layer = self.vendor_layer(**{"usr/bin/tool": ELF + b"wrapper"})
+        layer["usr/bin/tool.real"] = ELF + b"tool"
+        layer["var/lib/dpkg/diversions"] = b"/usr/bin/tool\n/usr/bin/tool.real\nwrapper-pkg\n"
+        self.assertEqual(self.flags(self.scan([layer])), [])
+
+    def test_distroless_status_d_md5sums(self):
+        lib = ELF + b"ssl"
+        files = {
+            "var/lib/dpkg/status.d/libssl3": b"Package: libssl3\nVersion: 3.0.17-1~deb12u2\nArchitecture: amd64\n"
+            b"Maintainer: Debian OpenSSL Team <pkg-openssl-devel@alioth-lists.debian.net>\n",
+            "var/lib/dpkg/status.d/libssl3.md5sums": f"{self.md5(lib)}  usr/lib/libssl.so.3\n".encode(),
+            "usr/lib/libssl.so.3": lib,
+            # distroless rewrites base-files' os-release to name itself; that is not flagged
+            "usr/lib/os-release": b'PRETTY_NAME="Distroless"\n',
+        }
+        self.assertEqual(self.flags(self.scan([files]), "libssl3"), [])
+        files["usr/lib/libssl.so.3"] = ELF + b"evil"
+        (msg,) = self.flags(self.scan([files]), "libssl3")
+        self.assertIn("usr/lib/libssl.so.3 (layer 1)", msg)
+
+    def test_parsers(self):
+        self.assertEqual(
+            ecosystems.parse_dpkg_md5sums_digests(b"D41D8CD98F00B204E9800998ECF8427E  usr/share/doc/a b/x\n"),
+            [("usr/share/doc/a b/x", "d41d8cd98f00b204e9800998ecf8427e")],
+        )
+        self.assertEqual(
+            ecosystems.parse_dpkg_diversions(b"/bin/sh\n/bin/sh.distrib\ndash\n/usr/bin/x\n/usr/bin/x.real\n:\n"),
+            {"bin/sh": ("bin/sh.distrib", "dash"), "usr/bin/x": ("usr/bin/x.real", ":")},
+        )
+        (pkg,) = ecosystems.parse_dpkg_status(
+            b"Package: p\nConffiles:\n /etc/a 0123\n /etc/b 4567 obsolete\nDescription: d\n more\n"
+        )
+        self.assertEqual(ecosystems.parse_dpkg_conffiles(pkg["Conffiles"]), {"etc/a", "etc/b"})
+
+
 class VendorFixStatus(unittest.TestCase):
     def test_normalisation(self):
         self.assertEqual(fix_status("will_not_fix", ""), "will_not_fix")  # Trivy

@@ -380,6 +380,8 @@ def _flag_family(msg: str) -> str:
         return "third-party"
     if "replaced after installation" in m:
         return "replaced"
+    if "differ from the checksums" in m:
+        return "modified"
     if "local" in m or "straight from a url" in m or "loose rpm" in m:
         return "local"
     if "copied in directly" in m:

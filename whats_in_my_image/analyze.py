@@ -269,6 +269,7 @@ class Analyzer:
         self.by_id: dict[str, Component] = {}
         self.owner: dict[str, str] = {}  # canonical path -> OS component id
         self.lang_owned: set[str] = set()
+        self.modified: set[str] = set()  # canonical paths whose contents differ from their package's checksum
         self.npm_dirs: set[str] = set()
         self.notes: list[str] = []
         self.os_release: dict[str, str] = {}
@@ -441,6 +442,7 @@ class Analyzer:
         )
         self.removed_packages += [{"layer": lyr, "name": n, "version": v, "ecosystem": "deb"} for lyr, n, v in removed]
         distro = suppliers.distro_label(self.os_release)
+        diversions = ecosystems.parse_dpkg_diversions(self.w.content("var/lib/dpkg/diversions") or b"")
         for st in sorted(final.values(), key=lambda s: s["pkgs"][0]["Package"]):
             for p in st["pkgs"]:
                 name, ver, arch = p["Package"], p.get("Version", ""), p.get("Architecture", "")
@@ -470,10 +472,45 @@ class Analyzer:
                 for lp in (f"var/lib/dpkg/info/{name}.list", f"var/lib/dpkg/info/{name}:{arch}.list"):
                     if data := self.w.content(lp):
                         files += ecosystems.parse_dpkg_list(data)
-                if not files and name in md5sums and (data := self.w.content(md5sums[name])):
-                    files = ecosystems.parse_dpkg_md5sums(data)
+                sums = []
+                for sp in (f"var/lib/dpkg/info/{name}.md5sums", f"var/lib/dpkg/info/{name}:{arch}.md5sums"):
+                    sums += ecosystems.parse_dpkg_md5sums_digests(self.w.content(sp) or b"")
+                if not sums and name in md5sums:
+                    sums = ecosystems.parse_dpkg_md5sums_digests(self.w.content(md5sums[name]) or b"")
+                if not files:
+                    files = [f for f, _ in sums]
                 for f in files:
                     self.owner[self.w.resolve(f)] = c.id
+                self._verify_dpkg(c, sums, ecosystems.parse_dpkg_conffiles(p.get("Conffiles", "")), diversions)
+
+    def _verify_dpkg(
+        self, c: Component, sums: list[tuple[str, str]], conffiles: set[str], diversions: dict[str, tuple[str, str]]
+    ) -> None:
+        """Flag files whose contents differ from the MD5 checksum dpkg recorded when it installed them (#41), whichever
+        layer changed them. Missing files are not flagged (slim images delete documentation on purpose), and
+        conffiles are expected to be edited."""
+        changed = []
+        for f, md5 in sums:
+            f = f.lstrip("/")
+            if f in conffiles or f in REBRANDED:
+                continue
+            moved_to, by = diversions.get(f, ("", ""))
+            if moved_to and by != c.name:
+                f = moved_to  # another package (or the admin) diverted it: this package's copy lives here
+            path = self.w.resolve(f)
+            rec = self.w.files.get(path)
+            if rec is None or rec.kind not in ("f", "h") or not rec.md5 or rec.md5 == md5:
+                continue
+            self.modified.add(path)
+            changed.append(f"{path} (layer {rec.layer + 1})")
+        if changed:
+            c.flags.append(
+                {
+                    "severity": "medium",
+                    "message": f"{len(changed)} file(s) from this package differ from the checksums dpkg recorded "
+                    f"when it installed them: " + ", ".join(changed[:3]) + (", ..." if len(changed) > 3 else ""),
+                }
+            )
 
     # ---- apk
 
@@ -666,7 +703,7 @@ class Analyzer:
             owner_id = self.owner.get(path)
             if owner_id:
                 owner = comp_by_id.get(owner_id)
-                if owner and rec.layer > owner.layer and rec.kind == "f":
+                if owner and rec.layer > owner.layer and rec.kind == "f" and path not in self.modified:
                     replaced[owner_id].append(f"{path} (layer {rec.layer + 1})")
             if rec.go:
                 g = rec.go
@@ -745,6 +782,11 @@ class Analyzer:
                     f"replaced after installation: " + ", ".join(paths[:3]),
                 }
             )
+
+
+# Files that derived images rewrite on purpose to name themselves: distroless replaces base-files' os-release with its
+# own ("Distroless"). The report already shows the OS identity they declare, so they are not flagged as modified.
+REBRANDED = {"usr/lib/os-release", "etc/os-release"}
 
 
 def _distro_maintainer(maintainer: str, os_release: dict) -> bool:

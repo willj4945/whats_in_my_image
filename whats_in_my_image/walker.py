@@ -47,8 +47,10 @@ def capture_kind(path: str) -> str | None:
         return "dnf"
     if path == "var/lib/dpkg/status" or path.startswith("var/lib/dpkg/status.d/"):
         return "dpkg"
-    if path.startswith("var/lib/dpkg/info/") and path.endswith(".list"):
+    if path.startswith("var/lib/dpkg/info/") and path.endswith((".list", ".md5sums")):
         return "dpkg-list"
+    if path == "var/lib/dpkg/diversions":
+        return "dpkg"
     if path == "lib/apk/db/installed":
         return "apk"
     if path in OS_RELEASE:
@@ -72,6 +74,7 @@ class FileRec:
     link: str = ""
     elf: bool = False
     sha256: str = ""  # of the contents, for regular files (and hard links, from their target)
+    md5: str = ""  # also of the contents: dpkg records MD5 checksums of the files it installs (#41)
     go: dict | None = None
     prev_layer: int | None = None  # layer whose version of this path was overwritten
 
@@ -168,7 +171,7 @@ class Walker:
                 elif kind == "h":
                     target = self.files.get(rec.link)
                     if target is not None:
-                        rec.elf, rec.sha256, rec.go = target.elf, target.sha256, target.go
+                        rec.elf, rec.sha256, rec.md5, rec.go = target.elf, target.sha256, target.md5, target.go
                         cap = capture_kind(path)
                         if cap and rec.link in ls.captured:
                             ls.captured[path] = ls.captured[rec.link]
@@ -194,23 +197,26 @@ class Walker:
         if cap and size <= MAX_CAPTURE:
             data = f.read()
             rec.sha256 = hashlib.sha256(data).hexdigest()
+            rec.md5 = _md5(data).hexdigest()
             if cap == "java":
                 ls.java[rec.path] = ecosystems.parse_jar(data, rec.path)
             else:
                 ls.captured[rec.path] = data
             return
         head = f.read(4)
-        h = hashlib.sha256(head)
+        h, m5 = hashlib.sha256(head), _md5(head)
         rec.elf = size >= 64 and head == ELF_MAGIC
         if rec.elf and size <= MAX_BINARY_SCAN:
             rest = f.read()
             h.update(rest)
+            m5.update(rest)
             if gobuild.MAGIC in rest:
                 rec.go = gobuild.parse(rest)
         else:
             while chunk := f.read(1 << 20):
                 h.update(chunk)
-        rec.sha256 = h.hexdigest()
+                m5.update(chunk)
+        rec.sha256, rec.md5 = h.hexdigest(), m5.hexdigest()
 
     # ---- queries
 
@@ -252,6 +258,12 @@ class Walker:
                 return result
         self._dir_cache[d] = d
         return d
+
+
+def _md5(data: bytes):
+    # Not a security use: MD5 is what dpkg recorded, so it is the only way to compare a file with its package. A match
+    # is not presented as proof of anything; only a mismatch is reported.
+    return hashlib.md5(data, usedforsecurity=False)
 
 
 def _same_content(prev: FileRec, rec: FileRec) -> bool:
