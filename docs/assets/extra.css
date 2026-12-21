@@ -9,6 +9,9 @@
   --md-primary-fg-color: #111a28;
   --md-accent-fg-color: #3987e5;
   --md-default-bg-color: #0d0d0d;
+  /* Material colours links with the primary colour, which is the dark header navy here and almost invisible on the
+     dark background (1.1:1). Use a light blue instead (6.8:1); hover still switches to the accent. */
+  --md-typeset-a-color: #5e9bea;
 }
 
 /* Home page hero */
