@@ -237,8 +237,11 @@ cmd_status() {
   printf '    images: %s present of %s public, ' \
     "$(for r in "${PUBLIC_IMAGES[@]}"; do have_image "$r" && echo; done | wc -l)" "${#PUBLIC_IMAGES[@]}"
   printf '%s demo apps\n' "$(for a in "${APPS[@]}"; do have_image "wimi-testbed/$a:1.0" && echo; done | wc -l)"
+  local catalog
+  catalog=$(curl -s "http://$LOCAL/v2/_catalog" || true)
   printf '    local registry repositories: %s\n' \
-    "$(curl -s "http://$LOCAL/v2/_catalog" | python3 -c 'import json,sys;print(", ".join(json.load(sys.stdin)["repositories"]))' 2>/dev/null || echo unreachable)"
+    "$(python3 -c 'import json,sys;print(", ".join(json.loads(sys.argv[1])["repositories"]))' "$catalog" 2>/dev/null ||
+      echo unreachable)"
   [ -f "$CATALOG" ] && printf '    catalog: %s\n' "$CATALOG" || printf '    catalog: not built\n'
   printf '    trivy: %s, grype: %s\n' \
     "$("$BIN/trivy" --version 2>/dev/null | head -1 | cut -d' ' -f2 || echo missing)" \

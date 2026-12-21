@@ -102,8 +102,9 @@ Make `wimi` easy to wire into CI and other tools.
 - [ ] CycloneDX SBOM output, with provenance (origin, layer, evidence) as component properties.
 - [ ] Read VEX documents (OpenVEX, CycloneDX VEX) to record "not affected" and "will not fix" decisions. This is the
       triage process that findings stay visible until.
-- [ ] Fuzz the parsers that read untrusted input (tar, RPM databases, ELF, jar/zip, Go build info) with
-      ClusterFuzzLite and Atheris.
+- [x] Fuzz the parsers that read untrusted input (tar, RPM databases, ELF, jar/zip, Go build info) with Atheris, on
+      pull requests and weekly (`fuzz/`). ClusterFuzzLite was left out: its build image runs as root, which the
+      Trivy misconfiguration gate fails, and a plain Atheris job runs the same targets.
 - [ ] Threat model in the docs: what `wimi` trusts, what it defends against (decompression bombs, path tricks,
       oversized members), and what sharing the container engine socket gives away.
 - [ ] OpenSSF Best Practices badge.

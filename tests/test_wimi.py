@@ -15,6 +15,7 @@ import struct
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from whats_in_my_image import cli, vulns
@@ -899,6 +900,27 @@ class Parsers(unittest.TestCase):
         p = rpm.parse_header(blob)
         self.assertEqual((p.name, p.evr, p.vendor), ("openssl", "3.0.7-27.el9", "Red Hat, Inc."))
         self.assertEqual(p.sig_key_id, "199e2f91fd431d51")
+
+    def test_rpm_header_truncated_index(self):
+        # Found by fuzzing: a negative data length let a header claim more index entries than the blob holds, and
+        # the struct.error made the whole RPM database unreadable instead of skipping one bad header.
+        blob = struct.pack(">ii", 4, -100) + struct.pack(">iiii", 1000, 6, 0, 1)
+        self.assertIsNone(rpm.parse_header(blob))
+
+    def test_jar_unsupported_zip_features(self):
+        # Found by fuzzing: zipfile raises NotImplementedError for an unsupported zip version or compression method,
+        # and parse_jar let it escape, so one odd .jar in an image stopped the whole scan with a traceback.
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, "w") as zf:
+            zf.writestr("META-INF/maven/org.demo/demo/pom.properties", "groupId=org.demo\nartifactId=demo\nversion=1\n")
+        good = raw.getvalue()
+        cd = good.index(b"PK\x01\x02")
+        version = bytearray(good)
+        version[cd + 6] = 255  # "version needed to extract" 25.5
+        self.assertEqual(ecosystems.parse_jar(bytes(version), "demo.jar"), [])
+        method = bytearray(good)
+        method[8:10] = method[cd + 10 : cd + 12] = struct.pack("<H", 99)  # AES, which zipfile can't read
+        self.assertEqual([c["artifact"] for c in ecosystems.parse_jar(bytes(method), "demo-1.0.jar")], ["demo"])
 
     def test_go_buildinfo(self):
         mod = "path\texample.com/cmd/x\nmod\texample.com\tv1.2.3\th1:abc\ndep\tgithub.com/a/b\tv0.1.0\th1:x\n"

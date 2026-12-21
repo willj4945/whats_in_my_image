@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
   Conffiles, `os-release` and deleted files are not flagged. Scans take a few per cent longer, since every file is now
   hashed with MD5 as well as SHA-256. ([#41](https://github.com/willj4945/whats_in_my_image/issues/41))
 
+### Fixed
+
+- A corrupt RPM header with a negative data length no longer makes the whole RPM database unreadable. The bad header is
+  skipped and the other packages are still listed. Found by the new fuzz tests.
+- A Java archive that uses a zip version or compression method Python can't read, or an encrypted member, no longer
+  stops the scan with a traceback. The archive is skipped, or identified from its file name. Found by the new fuzz
+  tests.
+
 ## [0.4.0] - 2026-12-19
 
 Installs with `pipx install whats-in-my-image`, adds a `--fail-on` gate for pipelines, attributes vulnerabilities from
