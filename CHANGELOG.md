@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
 
 - A corrupt RPM header with a negative data length no longer makes the whole RPM database unreadable. The bad header is
   skipped and the other packages are still listed. Found by the new fuzz tests.
+- A Java archive that uses a zip version or compression method Python can't read, or an encrypted member, no longer
+  stops the scan with a traceback. The archive is skipped, or identified from its file name. Found by the new fuzz
+  tests.
 
 ## [0.4.0] - 2026-12-19
 

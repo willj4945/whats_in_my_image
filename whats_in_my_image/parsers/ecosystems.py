@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from email.parser import HeaderParser
 
 # --------------------------------------------------------------------------- os-release
@@ -163,11 +164,16 @@ def parse_package_json(data: bytes) -> dict | None:
 _JAR_NAME = re.compile(r"^(?P<name>.+?)-(?P<version>\d[\w.\-+]*?)\.(jar|war|ear|hpi|jpi)$")
 
 
+# What zipfile raises for a damaged or unsupported archive or member. NotImplementedError is an unsupported zip
+# version or compression method, RuntimeError an encrypted member (found by fuzzing).
+_ZIP_ERRORS = (zipfile.BadZipFile, OSError, KeyError, ValueError, EOFError, RuntimeError, zlib.error)
+
+
 def parse_jar(data: bytes, filename: str, depth: int = 0) -> list[dict]:
     """Identify the Java libraries inside an archive, including fat-jar nested libs."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, ValueError, OSError):
+    except _ZIP_ERRORS:
         return []
     found: list[dict] = []
     poms = []
@@ -181,14 +187,14 @@ def parse_jar(data: bytes, filename: str, depth: int = 0) -> list[dict]:
             elif n == "META-INF/MANIFEST.MF":
                 try:
                     manifest = _parse_manifest(zf.read(n))
-                except (zipfile.BadZipFile, OSError, KeyError):
+                except _ZIP_ERRORS:
                     pass
             elif depth < 2 and n.lower().endswith((".jar", ".war")) and info.file_size < 256 << 20:
                 nested.append(n)
         for n in poms:
             try:
                 props = _parse_properties(zf.read(n))
-            except (zipfile.BadZipFile, OSError, KeyError):
+            except _ZIP_ERRORS:
                 continue
             if props.get("artifactId") and props.get("version"):
                 found.append(
@@ -222,7 +228,7 @@ def parse_jar(data: bytes, filename: str, depth: int = 0) -> list[dict]:
         for n in nested:
             try:
                 found.extend(parse_jar(zf.read(n), f"{filename}!/{n}", depth + 1))
-            except (zipfile.BadZipFile, OSError, KeyError, RuntimeError):
+            except _ZIP_ERRORS:
                 continue
     return found
 
