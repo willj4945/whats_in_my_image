@@ -76,9 +76,11 @@ def parse_header(blob: bytes) -> RpmPackage | None:
     if len(blob) < 8:
         return None
     il, dl = struct.unpack_from(">ii", blob, 0)
-    if il <= 0 or il > 100000 or 8 + il * 16 + dl > len(blob) + 16:
-        return None
     store = 8 + il * 16
+    # The index of ``il`` 16-byte entries must fit in the blob, or one corrupt header would raise and lose the whole
+    # database (found by fuzzing).
+    if il <= 0 or il > 100000 or dl < 0 or store > len(blob) or store + dl > len(blob) + 16:
+        return None
     tags: dict[int, object] = {}
     for i in range(il):
         tag, typ, off, cnt = struct.unpack_from(">iiii", blob, 8 + i * 16)

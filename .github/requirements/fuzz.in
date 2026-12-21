@@ -1,0 +1,4 @@
+# Coverage-guided fuzzer for the fuzz workflow (fuzz/). Wheels exist for CPython 3.12 to 3.14 on Linux x86_64.
+# Regenerate the lock file after editing:
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras .github/requirements/fuzz.in -o .github/requirements/fuzz.txt
+atheris==3.1.0

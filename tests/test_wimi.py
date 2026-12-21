@@ -900,6 +900,12 @@ class Parsers(unittest.TestCase):
         self.assertEqual((p.name, p.evr, p.vendor), ("openssl", "3.0.7-27.el9", "Red Hat, Inc."))
         self.assertEqual(p.sig_key_id, "199e2f91fd431d51")
 
+    def test_rpm_header_truncated_index(self):
+        # Found by fuzzing: a negative data length let a header claim more index entries than the blob holds, and
+        # the struct.error made the whole RPM database unreadable instead of skipping one bad header.
+        blob = struct.pack(">ii", 4, -100) + struct.pack(">iiii", 1000, 6, 0, 1)
+        self.assertIsNone(rpm.parse_header(blob))
+
     def test_go_buildinfo(self):
         mod = "path\texample.com/cmd/x\nmod\texample.com\tv1.2.3\th1:abc\ndep\tgithub.com/a/b\tv0.1.0\th1:x\n"
         modb = b"0" * 16 + mod.encode()[:-1] + b"\n" + b"1" * 16

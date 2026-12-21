@@ -19,6 +19,7 @@ lint tools.
 | `whats_in_my_image/scanners.py`, `engine.py`    | Running Trivy or Grype as a binary or a sidecar container, and the Docker Engine API client.              |
 | `whats_in_my_image/report.py`, `html_report.py` | The report model, and the HTML renderer.                                                                  |
 | `tests/`                                        | Offline tests that build synthetic images.                                                                |
+| `fuzz/`                                         | Fuzz targets (Atheris) for the code that reads untrusted image contents.                                  |
 | `testbed/`                                      | The [local testbed](testbed.md) for trying changes against real images.                                   |
 | `contrib/`                                      | The `wimi-docker` wrapper.                                                                                |
 | `.github/`                                      | Workflows, rulesets, Dependabot, and the hash-locked tool versions CI installs (`.github/requirements/`). |
@@ -38,6 +39,29 @@ Gitleaks, workflow security checks and OpenSSF Scorecard. Findings appear under 
 **Security → Code scanning** tab.
 
 To try changes against real images, set up the [local testbed](testbed.md).
+
+## Fuzzing
+
+`fuzz/` holds coverage-guided fuzz targets, written with [Atheris](https://github.com/google/atheris), for everything
+that reads untrusted image contents:
+
+* `fuzz_image.py` builds a small image from each input (layer tars, whiteouts, symlinks, build history) with files at
+  the paths `wimi` reads package metadata from, and runs the whole walk and analysis on it.
+* `fuzz_parsers.py` feeds raw bytes to each parser on its own: os-release, dpkg, apk, Python, npm, Java archives, Go
+  build info, and RPM headers, signatures and databases.
+
+Any exception that escapes is a crash, except where `wimi` catches it on purpose (an unreadable image, a corrupt RPM
+database). The *Fuzzing* workflow runs each target for two minutes on pull requests that change the code and for half
+an hour every week, and uploads any crashing input as an artifact. To run one locally (Atheris has wheels for Python
+3.12 to 3.14 on Linux):
+
+```bash
+python3 -m venv .venv-fuzz && .venv-fuzz/bin/pip install --require-hashes -r .github/requirements/fuzz.txt
+PYTHONPATH=. .venv-fuzz/bin/python fuzz/fuzz_image.py -max_total_time=60
+PYTHONPATH=. .venv-fuzz/bin/python fuzz/fuzz_parsers.py /path/to/crash-file   # replay a crash
+```
+
+A crash found by fuzzing is a bug: fix it with a test in `tests/` that reproduces it, as for any other bug.
 
 For where the project is heading and what to pick up next, see the [roadmap](roadmap.md).
 

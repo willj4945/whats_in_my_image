@@ -1,0 +1,60 @@
+name: Fuzzing
+
+# Coverage-guided fuzzing (Atheris, libFuzzer) of the code that reads untrusted image contents: layer tars, package
+# databases, archives and program metadata. The targets are in fuzz/. A short run on every pull request that touches
+# that code, and a longer one each week. A crash fails the job and uploads the input that caused it as an artifact.
+
+on:
+  pull_request:
+    paths:
+      - "whats_in_my_image/**"
+      - "fuzz/**"
+      - ".github/requirements/fuzz.txt"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "23 5 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read # check out the code under test
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_image, fuzz_parsers]
+    env:
+      TARGET: ${{ matrix.target }}
+      # Two minutes per target on a pull request; half an hour on the weekly and manual runs.
+      SECONDS_TO_RUN: ${{ github.event_name == 'pull_request' && '120' || '1800' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13" # Atheris publishes wheels for 3.12 to 3.14
+      - run: python -m pip install --require-hashes -r .github/requirements/fuzz.txt
+      - name: Fuzz
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          mkdir -p crashes corpus
+          python "fuzz/${TARGET}.py" corpus -max_total_time="${SECONDS_TO_RUN}" -timeout=25 -rss_limit_mb=2560 \
+            -artifact_prefix=crashes/ -print_final_stats=1
+      - name: Upload the crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}
+          path: crashes/
+          retention-days: 30

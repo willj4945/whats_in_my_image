@@ -57,6 +57,7 @@ Every push and pull request runs:
 | Secrets in the full git history                              | Gitleaks                               |
 | Workflow security (injection, permissions, unpinned actions) | zizmor, actionlint, CodeQL for Actions |
 | Supply-chain practices                                       | OpenSSF Scorecard                      |
+| Parsers of untrusted image contents (weekly, and on changes) | Atheris fuzzing                        |
 
 Every third-party action is pinned to a full commit SHA, and every downloaded tool is verified against its published
 SHA-256 checksum. Workflows run with read-only permissions by default. The tool itself has no third-party runtime
